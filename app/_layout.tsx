@@ -7,6 +7,8 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { queryClient } from "@/lib/query-client";
 import { seedDemoData } from "@/lib/patient-data";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { LockScreen } from "@/components/LockScreen";
 import {
   useFonts,
   Inter_400Regular,
@@ -50,6 +52,16 @@ function RootLayoutNav() {
   );
 }
 
+function AuthGate() {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (!isAuthenticated || isLoading) {
+    return <LockScreen />;
+  }
+
+  return <RootLayoutNav />;
+}
+
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
@@ -76,7 +88,9 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <GestureHandlerRootView>
           <KeyboardProvider>
-            <RootLayoutNav />
+            <AuthProvider>
+              <AuthGate />
+            </AuthProvider>
           </KeyboardProvider>
         </GestureHandlerRootView>
       </QueryClientProvider>
