@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState } from "react";
 import {
   StyleSheet,
   Text,
@@ -9,29 +9,102 @@ import {
   Platform,
   Alert,
   KeyboardAvoidingView,
+  Modal,
+  FlatList,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons, Feather } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import * as Haptics from "expo-haptics";
 import Colors from "@/constants/colors";
 import { addPatient, WARDS, BLOOD_TYPES, Patient } from "@/lib/patient-data";
 
-type FormField = {
-  label: string;
-  key: string;
-  placeholder: string;
-  keyboardType?: "default" | "phone-pad" | "numeric";
-};
-
 const GENDERS: Patient["gender"][] = ["Male", "Female", "Other"];
 const STATUSES: Patient["status"][] = ["Active", "Critical"];
+
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+const DAYS_LIST = Array.from({ length: 31 }, (_, i) => (i + 1).toString());
+const YEARS_LIST = Array.from({ length: 120 }, (_, i) => (new Date().getFullYear() - i).toString());
+
+function DropdownSelect({
+  label,
+  value,
+  options,
+  onSelect,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  options: string[];
+  onSelect: (val: string) => void;
+  placeholder: string;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <View style={styles.dropdownContainer}>
+      <Text style={styles.label}>{label}</Text>
+      <Pressable
+        style={styles.dropdownTrigger}
+        onPress={() => setOpen(true)}
+      >
+        <Text style={[styles.dropdownTriggerText, !value && { color: Colors.light.textTertiary }]}>
+          {value || placeholder}
+        </Text>
+        <Feather name="chevron-down" size={16} color={Colors.light.textTertiary} />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade">
+        <Pressable style={styles.modalOverlay} onPress={() => setOpen(false)}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>{label}</Text>
+              <Pressable onPress={() => setOpen(false)} hitSlop={12}>
+                <Feather name="x" size={20} color={Colors.light.navy} />
+              </Pressable>
+            </View>
+            <View style={styles.optionsGrid}>
+              {options.map((opt) => (
+                <Pressable
+                  key={opt}
+                  style={[
+                    styles.optionItem,
+                    value === opt && styles.optionItemActive,
+                  ]}
+                  onPress={() => {
+                    onSelect(opt);
+                    setOpen(false);
+                    if (Platform.OS !== "web") Haptics.selectionAsync();
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.optionText,
+                      value === opt && styles.optionTextActive,
+                    ]}
+                  >
+                    {opt}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
 
 export default function AddPatientScreen() {
   const insets = useSafeAreaInsets();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [dobDay, setDobDay] = useState("");
+  const [dobMonth, setDobMonth] = useState("");
+  const [dobYear, setDobYear] = useState("");
   const [gender, setGender] = useState<Patient["gender"]>("Male");
   const [ward, setWard] = useState(WARDS[0]);
   const [roomNumber, setRoomNumber] = useState("");
@@ -43,6 +116,15 @@ export default function AddPatientScreen() {
   const [status, setStatus] = useState<Patient["status"]>("Active");
   const [saving, setSaving] = useState(false);
 
+  const [pastConditions, setPastConditions] = useState("");
+  const [surgicalHistory, setSurgicalHistory] = useState("");
+  const [familyHistory, setFamilyHistory] = useState("");
+  const [socialHistory, setSocialHistory] = useState("");
+  const [immunizations, setImmunizations] = useState("");
+  const [currentMedications, setCurrentMedications] = useState("");
+
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+
   const webTopInset = Platform.OS === "web" ? 67 : 0;
 
   const handleSave = async () => {
@@ -50,14 +132,17 @@ export default function AddPatientScreen() {
       Alert.alert("Required Fields", "Please enter patient's first and last name.");
       return;
     }
-    if (!dateOfBirth.trim()) {
-      Alert.alert("Required Fields", "Please enter date of birth (YYYY-MM-DD).");
+    if (!dobDay || !dobMonth || !dobYear) {
+      Alert.alert("Required Fields", "Please select the full date of birth.");
       return;
     }
     if (!roomNumber.trim()) {
       Alert.alert("Required Fields", "Please enter room number.");
       return;
     }
+
+    const monthIndex = MONTH_NAMES.indexOf(dobMonth);
+    const dateOfBirth = `${dobYear}-${(monthIndex + 1).toString().padStart(2, "0")}-${dobDay.padStart(2, "0")}`;
 
     setSaving(true);
     try {
@@ -66,10 +151,18 @@ export default function AddPatientScreen() {
         .map((a) => a.trim())
         .filter((a) => a.length > 0);
 
-      const patient = await addPatient({
+      const medicalHistory: Record<string, string> = {};
+      if (pastConditions.trim()) medicalHistory.pastConditions = pastConditions.trim();
+      if (surgicalHistory.trim()) medicalHistory.surgicalHistory = surgicalHistory.trim();
+      if (familyHistory.trim()) medicalHistory.familyHistory = familyHistory.trim();
+      if (socialHistory.trim()) medicalHistory.socialHistory = socialHistory.trim();
+      if (immunizations.trim()) medicalHistory.immunizations = immunizations.trim();
+      if (currentMedications.trim()) medicalHistory.currentMedications = currentMedications.trim();
+
+      const patientData: Omit<Patient, "id"> = {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        dateOfBirth: dateOfBirth.trim(),
+        dateOfBirth,
         gender,
         ward,
         roomNumber: roomNumber.trim(),
@@ -80,7 +173,13 @@ export default function AddPatientScreen() {
         admissionDate: new Date().toISOString().split("T")[0],
         diagnosis: diagnosis.trim(),
         status,
-      });
+      };
+
+      if (Object.keys(medicalHistory).length > 0) {
+        patientData.medicalHistory = medicalHistory;
+      }
+
+      const patient = await addPatient(patientData);
 
       if (Platform.OS !== "web") {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -88,7 +187,9 @@ export default function AddPatientScreen() {
 
       setFirstName("");
       setLastName("");
-      setDateOfBirth("");
+      setDobDay("");
+      setDobMonth("");
+      setDobYear("");
       setGender("Male");
       setWard(WARDS[0]);
       setRoomNumber("");
@@ -98,6 +199,12 @@ export default function AddPatientScreen() {
       setEmergencyPhone("");
       setDiagnosis("");
       setStatus("Active");
+      setPastConditions("");
+      setSurgicalHistory("");
+      setFamilyHistory("");
+      setSocialHistory("");
+      setImmunizations("");
+      setCurrentMedications("");
 
       router.push({ pathname: "/patient/[id]", params: { id: patient.id } });
     } catch {
@@ -166,14 +273,30 @@ export default function AddPatientScreen() {
               </View>
             </View>
 
-            <Text style={styles.label}>Date of Birth * (YYYY-MM-DD)</Text>
-            <TextInput
-              style={styles.input}
-              value={dateOfBirth}
-              onChangeText={setDateOfBirth}
-              placeholder="1990-01-15"
-              placeholderTextColor={Colors.light.textTertiary}
-            />
+            <Text style={[styles.label, { marginTop: 12 }]}>Date of Birth *</Text>
+            <View style={styles.dobRow}>
+              <DropdownSelect
+                label="Day"
+                value={dobDay}
+                options={DAYS_LIST}
+                onSelect={setDobDay}
+                placeholder="DD"
+              />
+              <DropdownSelect
+                label="Month"
+                value={dobMonth}
+                options={MONTH_NAMES}
+                onSelect={setDobMonth}
+                placeholder="Month"
+              />
+              <DropdownSelect
+                label="Year"
+                value={dobYear}
+                options={YEARS_LIST}
+                onSelect={setDobYear}
+                placeholder="YYYY"
+              />
+            </View>
 
             <Text style={styles.label}>Gender</Text>
             <View style={styles.chipRow}>
@@ -319,6 +442,91 @@ export default function AddPatientScreen() {
           </View>
 
           <View style={styles.section}>
+            <Pressable
+              style={styles.collapsibleHeader}
+              onPress={() => {
+                setHistoryExpanded(!historyExpanded);
+                if (Platform.OS !== "web") Haptics.selectionAsync();
+              }}
+            >
+              <View style={styles.collapsibleLeft}>
+                <Feather name="clipboard" size={16} color={Colors.light.teal} />
+                <Text style={styles.sectionTitle}>Medical History</Text>
+                <Text style={styles.optionalBadge}>Optional</Text>
+              </View>
+              <Feather
+                name={historyExpanded ? "chevron-up" : "chevron-down"}
+                size={18}
+                color={Colors.light.textTertiary}
+              />
+            </Pressable>
+
+            {historyExpanded && (
+              <View style={styles.historyFields}>
+                <Text style={styles.label}>Past Medical Conditions</Text>
+                <TextInput
+                  style={[styles.input, styles.multilineInput]}
+                  value={pastConditions}
+                  onChangeText={setPastConditions}
+                  placeholder="e.g., Hypertension, Diabetes Type 2"
+                  placeholderTextColor={Colors.light.textTertiary}
+                  multiline
+                />
+
+                <Text style={styles.label}>Surgical History</Text>
+                <TextInput
+                  style={[styles.input, styles.multilineInput]}
+                  value={surgicalHistory}
+                  onChangeText={setSurgicalHistory}
+                  placeholder="e.g., Appendectomy (2018)"
+                  placeholderTextColor={Colors.light.textTertiary}
+                  multiline
+                />
+
+                <Text style={styles.label}>Family History</Text>
+                <TextInput
+                  style={[styles.input, styles.multilineInput]}
+                  value={familyHistory}
+                  onChangeText={setFamilyHistory}
+                  placeholder="e.g., Father - Heart Disease"
+                  placeholderTextColor={Colors.light.textTertiary}
+                  multiline
+                />
+
+                <Text style={styles.label}>Social History</Text>
+                <TextInput
+                  style={[styles.input, styles.multilineInput]}
+                  value={socialHistory}
+                  onChangeText={setSocialHistory}
+                  placeholder="e.g., Non-smoker, occasional alcohol"
+                  placeholderTextColor={Colors.light.textTertiary}
+                  multiline
+                />
+
+                <Text style={styles.label}>Immunizations</Text>
+                <TextInput
+                  style={[styles.input, styles.multilineInput]}
+                  value={immunizations}
+                  onChangeText={setImmunizations}
+                  placeholder="e.g., COVID-19, Influenza 2025"
+                  placeholderTextColor={Colors.light.textTertiary}
+                  multiline
+                />
+
+                <Text style={styles.label}>Current Medications (prior to admission)</Text>
+                <TextInput
+                  style={[styles.input, styles.multilineInput]}
+                  value={currentMedications}
+                  onChangeText={setCurrentMedications}
+                  placeholder="e.g., Lisinopril 10mg daily"
+                  placeholderTextColor={Colors.light.textTertiary}
+                  multiline
+                />
+              </View>
+            )}
+          </View>
+
+          <View style={styles.section}>
             <Text style={styles.sectionTitle}>Emergency Contact</Text>
             <View style={styles.row}>
               <View style={styles.halfField}>
@@ -459,5 +667,102 @@ const styles = StyleSheet.create({
   },
   chipTextActive: {
     color: "#FFFFFF",
+  },
+  dobRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  dropdownContainer: {
+    flex: 1,
+  },
+  dropdownTrigger: {
+    backgroundColor: Colors.light.background,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderWidth: 1,
+    borderColor: Colors.light.borderLight,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  dropdownTriggerText: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.textPrimary,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  modalContent: {
+    backgroundColor: Colors.light.surface,
+    borderRadius: 16,
+    padding: 20,
+    width: "100%",
+    maxWidth: 340,
+    maxHeight: "70%",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontFamily: "Inter_600SemiBold",
+    color: Colors.light.navy,
+  },
+  optionsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  optionItem: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: Colors.light.background,
+    borderWidth: 1,
+    borderColor: Colors.light.borderLight,
+  },
+  optionItemActive: {
+    backgroundColor: Colors.light.teal,
+    borderColor: Colors.light.teal,
+  },
+  optionText: {
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    color: Colors.light.textPrimary,
+  },
+  optionTextActive: {
+    color: "#FFFFFF",
+  },
+  collapsibleHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  collapsibleLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  optionalBadge: {
+    fontSize: 11,
+    fontFamily: "Inter_500Medium",
+    color: Colors.light.teal,
+    backgroundColor: Colors.light.tealLight,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  historyFields: {
+    marginTop: 12,
   },
 });

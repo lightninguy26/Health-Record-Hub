@@ -1,5 +1,14 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+export interface MedicalHistory {
+  pastConditions?: string;
+  surgicalHistory?: string;
+  familyHistory?: string;
+  socialHistory?: string;
+  immunizations?: string;
+  currentMedications?: string;
+}
+
 export interface Patient {
   id: string;
   firstName: string;
@@ -15,6 +24,7 @@ export interface Patient {
   admissionDate: string;
   diagnosis: string;
   status: "Active" | "Discharged" | "Critical";
+  medicalHistory?: MedicalHistory;
 }
 
 export interface VitalSign {

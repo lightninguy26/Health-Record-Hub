@@ -8,6 +8,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { queryClient } from "@/lib/query-client";
 import { seedDemoData } from "@/lib/patient-data";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { ThemeProvider } from "@/contexts/ThemeContext";
 import { LockScreen } from "@/components/LockScreen";
 import {
   useFonts,
@@ -89,7 +90,9 @@ export default function RootLayout() {
         <GestureHandlerRootView>
           <KeyboardProvider>
             <AuthProvider>
-              <AuthGate />
+              <ThemeProvider>
+                <AuthGate />
+              </ThemeProvider>
             </AuthProvider>
           </KeyboardProvider>
         </GestureHandlerRootView>
